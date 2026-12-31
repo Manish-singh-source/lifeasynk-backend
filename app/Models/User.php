@@ -31,9 +31,12 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return [
             'email_verified_at' => 'datetime',
-            'last_active_at' => 'datetime',
-            'deletion_requested_at' => 'datetime',
-            'erase_on' => 'datetime',
+            'last_active_at' => 'immutable_datetime',
+            'deletion_requested_at' => 'immutable_datetime',
+            'erase_on' => 'immutable_datetime',
+            'locked_until' => 'immutable_datetime',
+            'notifications_seen_at' => 'immutable_datetime',
+            'announcements_seen_at' => 'immutable_datetime',
             'password' => 'hashed',
         ];
     }
@@ -43,19 +46,19 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Device::class);
     }
 
+    public function webSessions()
+    {
+        return $this->hasMany(WebSession::class);
+    }
+
     public function consents()
     {
         return $this->hasMany(Consent::class);
     }
 
-    public function customerPlans()
+    public function customerPlan()
     {
-        return $this->hasMany(CustomerPlan::class);
-    }
-
-    public function currentPlan()
-    {
-        return $this->hasOne(CustomerPlan::class)->latestOfMany();
+        return $this->hasOne(CustomerPlan::class);
     }
 
     public function payments()
@@ -73,6 +76,31 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Medicine::class);
     }
 
+    public function medicineLogs()
+    {
+        return $this->hasMany(MedicineLog::class);
+    }
+
+    public function bills()
+    {
+        return $this->hasMany(Bill::class);
+    }
+
+    public function loans()
+    {
+        return $this->hasMany(Loan::class);
+    }
+
+    public function meetings()
+    {
+        return $this->hasMany(Meeting::class);
+    }
+
+    public function reminders()
+    {
+        return $this->hasMany(Reminder::class);
+    }
+
     public function supportRequests()
     {
         return $this->hasMany(SupportRequest::class);
@@ -83,7 +111,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->status === 'suspended';
     }
 
-    // The email is verified with a 6-digit code, not a link.
+    // The mobile app verifies the email with a 6-digit code. The web panel sends a link instead.
     public function sendEmailVerificationNotification(): void
     {
         app(AuthCodeService::class)->send($this, AuthCodeService::VERIFY_EMAIL);

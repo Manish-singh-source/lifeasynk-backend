@@ -13,7 +13,7 @@ class AuditLog extends Model
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['admin_id', 'action', 'target_type', 'target_id', 'reason'];
+    protected $fillable = ['admin_id', 'staff_name', 'action', 'target', 'reason'];
 
     protected static function booted(): void
     {

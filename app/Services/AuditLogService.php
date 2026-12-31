@@ -4,17 +4,16 @@ namespace App\Services;
 
 use App\Models\Admin;
 use App\Models\AuditLog;
-use App\Models\User;
 
 class AuditLogService
 {
-    public function record(Admin $admin, string $action, ?User $target = null, ?string $reason = null): void
+    public function record(Admin $admin, string $action, string $target = '', string $reason = ''): void
     {
         AuditLog::create([
             'admin_id' => $admin->id,
+            'staff_name' => $admin->name,
             'action' => $action,
-            'target_type' => $target ? 'user' : null,
-            'target_id' => $target?->id,
+            'target' => $target,
             'reason' => $reason,
         ]);
     }

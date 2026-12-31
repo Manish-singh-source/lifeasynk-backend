@@ -18,13 +18,8 @@ use OpenApi\Attributes as OA;
     new OA\Parameter(parameter: 'Page', name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, default: 1)),
     new OA\Parameter(parameter: 'PerPage', name: 'per_page', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 100, default: 25)),
 ])]
-#[OA\Tag(name: 'Auth', description: 'Customer sign-up and sign-in')]
-#[OA\Tag(name: 'Admin auth', description: 'Staff sign-in')]
-#[OA\Tag(name: 'Admin overview')]
-#[OA\Tag(name: 'Admin users', description: 'Customer accounts')]
-#[OA\Tag(name: 'Admin audit log')]
 #[OA\Schema(schema: 'Error', properties: [
-    new OA\Property(property: 'code', type: 'string', example: 'validation_failed'),
+    new OA\Property(property: 'code', type: 'string', example: 'invalid'),
     new OA\Property(property: 'message', type: 'string'),
     new OA\Property(property: 'field', type: 'string', nullable: true),
 ])]

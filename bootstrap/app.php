@@ -3,6 +3,7 @@
 use App\Exceptions\ApiException;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureCustomer;
+use App\Http\Middleware\EnsureModule;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -23,9 +24,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // Session cookies for the web panels, tokens for the mobile app.
         $middleware->statefulApi();
 
+        // Passwords are taken exactly as typed.
+        $middleware->trimStrings(except: ['currentPassword', 'password', 'password_confirmation']);
+
         $middleware->alias([
             'customer' => EnsureCustomer::class,
             'admin' => EnsureAdmin::class,
+            'module' => EnsureModule::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
@@ -36,15 +41,17 @@ return Application::configure(basePath: dirname(__DIR__))
         // One error shape for the whole API: code, message, field.
         $exceptions->render(function (ValidationException $e, Request $request) {
             if ($request->is('api/*')) {
-                $field = array_key_first($e->errors());
+                $key = array_key_first($e->errors());
+                // "times.0" is the "times" input.
+                $field = explode('.', $key)[0];
 
-                return ApiException::json('validation_failed', $e->errors()[$field][0], 422, $field);
+                return ApiException::json('invalid', $e->errors()[$key][0], 422, $field);
             }
         });
 
         $exceptions->render(function (AuthenticationException $e, Request $request) {
             if ($request->is('api/*')) {
-                return ApiException::json('unauthenticated', __('auth_api.unauthenticated'), 401);
+                return ApiException::json('signed_out', __('auth_api.unauthenticated'), 401);
             }
         });
 

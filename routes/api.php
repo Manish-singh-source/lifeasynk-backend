@@ -1,11 +1,23 @@
 <?php
 
-use App\Http\Controllers\AdminAuditLogController;
+use App\Http\Controllers\Admin\ContentController;
+use App\Http\Controllers\Admin\CustomerController as AdminCustomerController;
+use App\Http\Controllers\Admin\PaymentController;
+use App\Http\Controllers\Admin\PlanController;
+use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\SupportController;
 use App\Http\Controllers\AdminAuthController;
-use App\Http\Controllers\AdminOverviewController;
-use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AuthController;
-use App\Http\Controllers\ApiDomainController;
+use App\Http\Controllers\Customer\AccountController;
+use App\Http\Controllers\Customer\BillController;
+use App\Http\Controllers\Customer\BillingController;
+use App\Http\Controllers\Customer\CalendarController;
+use App\Http\Controllers\Customer\LoanController;
+use App\Http\Controllers\Customer\MedicineController;
+use App\Http\Controllers\Customer\MeetingController;
+use App\Http\Controllers\Customer\MessageController;
+use App\Http\Controllers\Customer\ReminderController;
+use App\Http\Controllers\Customer\TaskController;
 use Illuminate\Support\Facades\Route;
 
 // Every route here is served under /api/v1 (see bootstrap/app.php).
@@ -17,43 +29,127 @@ Route::controller(AuthController::class)->prefix('auth')->name('auth.')->group(f
         Route::post('/login', 'login')->name('login');
         Route::post('/forgot-password', 'forgotPassword')->name('forgot-password');
         Route::post('/reset-password', 'resetPassword')->name('reset-password');
+        // The token from the emailed link is the proof, so no sign-in is needed.
+        Route::post('/verify-email', 'verifyEmail')->name('verify-email');
+        Route::get('/verify-email', 'openVerifyLink')->name('verify-email.link');
     });
 
     Route::middleware(['auth:user', 'customer', 'throttle:api'])->group(function () {
         Route::post('/logout', 'logout')->name('logout');
         Route::get('/me', 'me')->name('me');
-        Route::post('/email/verify', 'verifyEmail')->name('email.verify');
+        Route::post('/email/verify', 'verifyCode')->name('email.verify');
         Route::post('/email/resend', 'resendCode')->name('email.resend');
     });
-    Route::post('/verify-email', 'verifyEmail')->middleware(['auth:user', 'customer', 'throttle:api']);
-});
-
-// Contract aliases used by the web panel. The older /auth/me and email-code
-// routes remain available for the mobile client.
-Route::middleware(['auth:user', 'customer', 'throttle:api'])->controller(ApiDomainController::class)->group(function () {
-    Route::get('/account', 'account');
-    Route::get('/plan', 'plan');
-    Route::get('/billing/quote', 'quote');
-    Route::post('/billing/checkout', 'checkout');
-    Route::post('/billing/change', 'change');
-    Route::post('/billing/cancel', 'cancel');
-    Route::get('/billing/invoices', 'invoices');
-    Route::get('/tasks', 'tasks');
-    Route::post('/tasks', 'storeTask');
-    Route::put('/tasks/{id}', 'updateTask');
-    Route::delete('/tasks/{id}', 'deleteTask');
-    Route::get('/medicines/doses', 'doses');
-    Route::get('/medicines/{id}/doses', 'doses');
-    Route::get('/medicines', 'medicines');
-    Route::post('/medicines', 'storeMedicine');
-    Route::put('/medicines/{id}', 'updateMedicine');
-    Route::delete('/medicines/{id}', 'deleteMedicine');
-    Route::post('/medicines/{id}/logs', 'logDose');
-    Route::post('/medicines/{id}/refill', 'refill');
 });
 
 // Public plan catalogue.
-Route::get('/plans', [ApiDomainController::class, 'plans']);
+Route::get('/plans', [BillingController::class, 'plans'])->middleware('throttle:api');
+
+Route::middleware(['auth:user', 'customer', 'throttle:api'])->group(function () {
+    // Profile, billing, help and announcements work on every plan.
+    Route::controller(AccountController::class)->prefix('account')->group(function () {
+        Route::get('/', 'show');
+        Route::put('/', 'update');
+        Route::delete('/', 'destroy');
+        Route::put('/quiet-hours', 'quietHours');
+        Route::put('/email', 'changeEmail');
+        Route::delete('/email', 'cancelEmailChange');
+        Route::put('/password', 'changePassword');
+        Route::get('/devices', 'devices');
+        Route::delete('/devices', 'signOutOthers');
+        Route::delete('/devices/{id}', 'signOutDevice');
+        Route::post('/export', 'export');
+        Route::post('/keep', 'keep');
+    });
+
+    Route::controller(BillingController::class)->group(function () {
+        Route::get('/plan', 'plan');
+        Route::get('/billing/quote', 'quote');
+        Route::post('/billing/checkout', 'checkout');
+        Route::post('/billing/change', 'change');
+        Route::post('/billing/cancel', 'cancel');
+        Route::get('/billing/invoices', 'invoices');
+    });
+
+    Route::controller(MessageController::class)->group(function () {
+        Route::get('/support-requests', 'index');
+        Route::post('/support-requests', 'store');
+        Route::get('/support-requests/{id}', 'show');
+        Route::post('/support-requests/{id}/replies', 'reply');
+        Route::get('/announcements', 'announcements');
+        Route::post('/announcements/seen', 'seenAnnouncements');
+    });
+
+    // The number after "module:" is the module in config/modules.php.
+    Route::controller(MedicineController::class)->prefix('medicines')->middleware('module:2')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('/doses', 'today');
+        Route::put('/{id}', 'update');
+        Route::delete('/{id}', 'destroy');
+        Route::get('/{id}/doses', 'history');
+        Route::post('/{id}/logs', 'log');
+        Route::post('/{id}/refill', 'refill');
+    });
+
+    Route::controller(BillController::class)->prefix('bills')->middleware('module:12')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('/summary', 'summary');
+        Route::put('/{id}', 'update');
+        Route::delete('/{id}', 'destroy');
+        Route::post('/{id}/pay', 'pay');
+        Route::post('/{id}/unpay', 'unpay');
+    });
+
+    Route::controller(LoanController::class)->prefix('loans')->middleware('module:13')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('/summary', 'summary');
+        Route::put('/{id}', 'update');
+        Route::delete('/{id}', 'destroy');
+        Route::get('/{id}/schedule', 'schedule');
+        Route::post('/{id}/pay', 'pay');
+        Route::post('/{id}/unpay', 'unpay');
+        Route::post('/{id}/correct', 'correct');
+    });
+
+    Route::controller(TaskController::class)->prefix('tasks')->middleware('module:15')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::put('/{id}', 'update');
+        Route::delete('/{id}', 'destroy');
+    });
+
+    Route::controller(MeetingController::class)->prefix('meetings')->middleware('module:29')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('/overlaps', 'overlaps');
+        Route::get('/{id}', 'show');
+        Route::put('/{id}', 'update');
+        Route::put('/{id}/notes', 'notes');
+        Route::delete('/{id}', 'destroy');
+    });
+
+    Route::controller(ReminderController::class)->prefix('reminders')->middleware('module:21')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('/today', 'today');
+        Route::put('/{id}', 'update');
+        Route::put('/{id}/on', 'switch');
+        Route::post('/{id}/logs', 'log');
+        Route::delete('/{id}', 'destroy');
+    });
+
+    Route::controller(CalendarController::class)->group(function () {
+        Route::get('/calendar', 'index')->middleware('module:17');
+        Route::middleware('module:26')->prefix('notifications')->group(function () {
+            Route::get('/', 'notifications');
+            Route::get('/alerts', 'alerts');
+            Route::post('/seen', 'seen');
+        });
+    });
+});
 
 // ======================      Admin API (main admin panel)      ======================
 Route::prefix('admin')->name('admin.')->group(function () {
@@ -70,44 +166,54 @@ Route::prefix('admin')->name('admin.')->group(function () {
     });
 
     Route::middleware(['auth:admin_web,admin', 'admin', 'throttle:api'])->group(function () {
-        Route::get('/overview', [ApiDomainController::class, 'overview'])->name('overview');
-
-        Route::controller(AdminUserController::class)->middleware('admin:super,support')->group(function () {
-            Route::get('/users', 'index')->name('users.index');
-            Route::get('/users/{user}', 'show')->name('users.show');
-            Route::put('/users/{user}/status', 'updateStatus')->name('users.status');
-            Route::post('/users/{user}/reset-link', 'sendResetLink')->name('users.reset-link');
+        Route::controller(AdminCustomerController::class)->prefix('users')->middleware('admin:super,support')->group(function () {
+            Route::get('/', 'index')->name('users.index');
+            Route::get('/{id}', 'show')->name('users.show');
+            Route::put('/{id}/status', 'status')->name('users.status');
+            Route::post('/{id}/emails', 'email')->name('users.emails');
+            Route::delete('/{id}', 'destroy')->middleware('admin:super')->name('users.destroy');
         });
 
-        Route::post('/users/{id}/emails', [ApiDomainController::class, 'emailUser'])->middleware('admin:super,support');
-        Route::delete('/users/{id}', [ApiDomainController::class, 'deleteUser'])->middleware('admin:super');
+        Route::controller(SupportController::class)->prefix('support-requests')->middleware('admin:super,support')->group(function () {
+            Route::get('/', 'index');
+            Route::get('/{id}', 'show');
+            Route::post('/{id}/replies', 'reply');
+            Route::put('/{id}/status', 'status');
+        });
 
-        Route::get('/audit-logs', [AdminAuditLogController::class, 'index'])->middleware('admin:super')->name('audit-logs.index');
+        Route::controller(PlanController::class)->group(function () {
+            Route::get('/plans', 'index');
+            Route::post('/plans', 'save')->middleware('admin:super');
+            Route::get('/account-plans', 'customers');
+            Route::post('/account-plans/{id}/extend-trial', 'extendTrial')->middleware('admin:super,support');
+        });
 
-        Route::get('/support-requests', [ApiDomainController::class, 'supportRequests']);
-        Route::get('/support-requests/{id}', [ApiDomainController::class, 'supportRequest']);
-        Route::post('/support-requests/{id}/replies', [ApiDomainController::class, 'reply']);
-        Route::put('/support-requests/{id}/status', [ApiDomainController::class, 'supportStatus']);
-        Route::get('/account-plans', [ApiDomainController::class, 'accountPlans']);
-        Route::post('/account-plans/{id}/extend-trial', [ApiDomainController::class, 'extendTrial']);
-        Route::get('/payments', [ApiDomainController::class, 'adminPayments']);
-        Route::get('/payments/{id}', [ApiDomainController::class, 'adminPayment']);
-        Route::post('/payments/{id}/refund', [ApiDomainController::class, 'refund'])->middleware('admin:super,finance');
-        Route::get('/plans', [ApiDomainController::class, 'adminPlans']);
-        Route::post('/plans', [ApiDomainController::class, 'savePlan'])->middleware('admin:super');
-        Route::get('/coupons', [ApiDomainController::class, 'coupons']);
-        Route::post('/coupons', [ApiDomainController::class, 'storeCoupon'])->middleware('admin:super,finance');
-        Route::put('/coupons/{id}/end', [ApiDomainController::class, 'endCoupon'])->middleware('admin:super,finance');
-        Route::get('/reports/income', [ApiDomainController::class, 'incomeReport']);
-        Route::get('/announcements', [ApiDomainController::class, 'announcements']);
-        Route::get('/announcements/audiences', [ApiDomainController::class, 'audiences']);
-        Route::post('/announcements', [ApiDomainController::class, 'storeAnnouncement']);
-        Route::get('/master-lists', [ApiDomainController::class, 'masterLists']);
-        Route::post('/master-lists', [ApiDomainController::class, 'storeMasterList']);
-        Route::put('/master-lists/{id}', [ApiDomainController::class, 'updateMasterList']);
-        Route::get('/settings', [ApiDomainController::class, 'settings']);
-        Route::put('/settings/modules/{no}', [ApiDomainController::class, 'module']);
-        Route::put('/settings/min-version', [ApiDomainController::class, 'minVersion']);
-        Route::get('/health', [ApiDomainController::class, 'health']);
+        Route::controller(PaymentController::class)->middleware('admin:super,finance')->group(function () {
+            Route::get('/payments', 'index');
+            Route::get('/payments/{id}', 'show');
+            Route::post('/payments/{id}/refund', 'refund');
+            Route::get('/coupons', 'coupons');
+            Route::post('/coupons', 'storeCoupon');
+            Route::put('/coupons/{id}/end', 'endCoupon');
+        });
+
+        Route::controller(ReportController::class)->group(function () {
+            Route::get('/overview', 'overview')->name('overview');
+            Route::get('/reports/income', 'business')->middleware('admin:super,finance');
+            Route::get('/health', 'health')->middleware('admin:super');
+            Route::get('/audit-logs', 'auditLogs')->middleware('admin:super')->name('audit-logs.index');
+        });
+
+        Route::controller(ContentController::class)->group(function () {
+            Route::get('/announcements', 'announcements');
+            Route::get('/announcements/audiences', 'audiences');
+            Route::post('/announcements', 'announce')->middleware('admin:super,support');
+            Route::get('/master-lists', 'masterLists');
+            Route::post('/master-lists', 'addItem')->middleware('admin:super');
+            Route::put('/master-lists/{id}', 'updateItem')->middleware('admin:super');
+            Route::get('/settings', 'settings');
+            Route::put('/settings/modules/{no}', 'module')->middleware('admin:super');
+            Route::put('/settings/min-version', 'minVersion')->middleware('admin:super');
+        });
     });
 });

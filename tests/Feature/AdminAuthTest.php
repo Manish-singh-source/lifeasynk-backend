@@ -29,7 +29,7 @@ class AdminAuthTest extends TestCase
         $login = ['email' => 'staff@example.com', 'password' => 'secretpass123', 'code' => $code];
 
         $token = $this->postJson('/api/v1/admin/auth/login', $login)->assertOk()->json('token');
-        $this->withToken($token)->getJson('/api/v1/admin/auth/me')->assertOk()->assertJsonPath('data.role', 'super');
+        $this->withToken($token)->getJson('/api/v1/admin/auth/me')->assertOk()->assertJsonPath('email', 'staff@example.com');
         $this->postJson('/api/v1/admin/auth/login', $login)->assertStatus(401);
 
         // A staff token does not work on the customer side.
@@ -49,12 +49,14 @@ class AdminAuthTest extends TestCase
         [$admin, $code] = $this->admin();
         $bad = ['email' => $admin->email, 'password' => 'wrong', 'code' => $code];
 
-        foreach (range(1, 5) as $try) {
+        foreach (range(1, 4) as $try) {
             $this->postJson('/api/v1/admin/auth/login', $bad)->assertStatus(401);
         }
 
+        $this->postJson('/api/v1/admin/auth/login', $bad)->assertStatus(423);
+
         $this->travel(2)->minutes(); // past the per-minute limit, still locked
         $this->postJson('/api/v1/admin/auth/login', ['password' => 'secretpass123'] + $bad)
-            ->assertStatus(423)->assertJsonPath('code', 'account_locked');
+            ->assertStatus(423)->assertJsonPath('code', 'locked');
     }
 }

@@ -2,89 +2,56 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\AdminLoginRequest;
-use App\Http\Resources\AdminResource;
+use App\Exceptions\ApiException;
+use App\Models\Admin;
+use App\Notifications\LinkNotification;
+use App\Services\AccountService;
 use App\Services\AdminAuthService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
-use OpenApi\Attributes as OA;
 
 class AdminAuthController extends Controller
 {
-    public function __construct(private AdminAuthService $auth) {}
+    public function __construct(private AdminAuthService $auth, private AccountService $accounts) {}
 
-    #[OA\Post(
-        path: '/admin/auth/login',
-        tags: ['Admin auth'],
-        summary: 'Staff sign-in with password and authenticator code',
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
-            required: ['email', 'password', 'code'],
-            properties: [
-                new OA\Property(property: 'email', type: 'string', example: 'admin@example.com'),
-                new OA\Property(property: 'password', type: 'string'),
-                new OA\Property(property: 'code', type: 'string', example: '123456'),
-            ],
-        )),
-        responses: [
-            new OA\Response(response: 200, description: 'Signed in. token is null for the admin panel', content: new OA\JsonContent(properties: [
-                new OA\Property(property: 'data', ref: '#/components/schemas/Admin'),
-                new OA\Property(property: 'token', type: 'string', nullable: true),
-            ])),
-            new OA\Response(response: 401, description: 'invalid_credentials', content: new OA\JsonContent(ref: '#/components/schemas/Error')),
-            new OA\Response(response: 423, description: 'account_locked after 5 failed tries', content: new OA\JsonContent(ref: '#/components/schemas/Error')),
-        ],
-    )]
-    public function login(AdminLoginRequest $request): JsonResponse
+    /** The password step. With a code in the same call it signs in at once, for clients without a browser. */
+    public function login(Request $request): JsonResponse
     {
-        if (! $request->filled('code')) {
-            $admin = \App\Models\Admin::where('email', $request->validated('email'))->first();
-            if (! $admin || ! Hash::check($request->validated('password'), $admin->password)) {
-                throw new \App\Exceptions\ApiException('wrong_login', __('auth_api.invalid_credentials'), 401);
-            }
-            $challengeId = Str::random(48);
-            Cache::put('admin_challenge:'.$challengeId, $request->validated(), now()->addMinutes(10));
-            return response()->json(['challengeId' => $challengeId]);
-        }
-        [$admin, $token] = $this->auth->login($request->validated(), $request);
+        $admin = $this->auth->checkPassword($request->input('email'), $request->input('password'));
 
-        return response()->json(['data' => new AdminResource($admin), 'token' => $token]);
+        if ($request->filled('code')) {
+            $token = $this->auth->signIn($admin, $request->input('code'), $request);
+
+            return response()->json($this->summary($admin) + ['token' => $token]);
+        }
+
+        $challengeId = Str::random(48);
+        Cache::put("admin_challenge:{$challengeId}", $admin->id, now()->addMinutes(10));
+
+        return response()->json(['challengeId' => $challengeId]);
     }
 
     public function verify(Request $request): JsonResponse
     {
-        $data = $request->validate(['challengeId'=>'required|string','code'=>'required|digits:6']);
-        $login = Cache::pull('admin_challenge:'.$data['challengeId']);
-        if (! $login) throw new \App\Exceptions\ApiException('expired', 'The sign-in challenge has expired.', 410);
-        [$admin, $token] = $this->auth->login($login + ['code'=>$data['code']], $request);
-        return response()->json(['data'=>new AdminResource($admin),'token'=>$token]);
+        $key = 'admin_challenge:'.(string) $request->input('challengeId');
+        $admin = ($id = Cache::get($key)) ? Admin::find($id) : null;
+        if (! $admin) {
+            throw new ApiException('expired', 'The code step was open too long. Enter your password again.', 410);
+        }
+        // A wrong code keeps the challenge, so the next try needs no password.
+        $token = $this->auth->signIn($admin, $request->input('code'), $request);
+        Cache::forget($key);
+
+        return response()->json($this->summary($admin) + ($token ? ['token' => $token] : []));
     }
 
-    public function forgotPassword(Request $request): JsonResponse
+    public function me(Request $request): array
     {
-        $request->validate(['email'=>'required|email|max:254']);
-        Password::broker('admins')->sendResetLink(['email'=>strtolower($request->input('email'))]);
-        return response()->json(['message'=>'If the account exists, a reset link has been sent.']);
+        return $this->summary($request->user());
     }
 
-    public function resetPassword(Request $request): JsonResponse
-    {
-        $data=$request->validate(['email'=>'required|email','token'=>'required|string','password'=>'required|string|min:8|max:128|confirmed']);
-        $status=Password::broker('admins')->reset($data,function($admin,$password){ $admin->forceFill(['password'=>$password,'remember_token'=>Str::random(60)])->save(); $admin->tokens()->delete(); });
-        if($status!==Password::PasswordReset) throw new \App\Exceptions\ApiException('expired','The reset link is invalid or expired.',410);
-        return response()->noContent();
-    }
-
-    #[OA\Post(
-        path: '/admin/auth/logout',
-        tags: ['Admin auth'],
-        summary: 'Staff sign-out',
-        security: [['bearer' => []]],
-        responses: [new OA\Response(response: 204, description: 'Signed out')],
-    )]
     public function logout(Request $request)
     {
         $this->auth->logout($request);
@@ -92,20 +59,30 @@ class AdminAuthController extends Controller
         return response()->noContent();
     }
 
-    #[OA\Get(
-        path: '/admin/auth/me',
-        tags: ['Admin auth'],
-        summary: 'The signed-in staff member',
-        security: [['bearer' => []]],
-        responses: [
-            new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(properties: [
-                new OA\Property(property: 'data', ref: '#/components/schemas/Admin'),
-            ])),
-            new OA\Response(response: 403, description: 'Not a staff account', content: new OA\JsonContent(ref: '#/components/schemas/Error')),
-        ],
-    )]
-    public function me(Request $request): AdminResource
+    public function forgotPassword(Request $request)
     {
-        return new AdminResource($request->user());
+        $request->validate(['email' => ['required', 'string', 'max:254']]);
+        $admin = Admin::where('email', strtolower(trim($request->input('email'))))->where('status', 'active')->first();
+        if ($admin) {
+            $url = config('lifesync.admin_url').'/reset-password?token='.$this->accounts->makeLink('admin_reset', $admin->id);
+            $admin->notify(new LinkNotification('Set a new LifeSync admin password', 'Open this link within 60 minutes to set a new password.', 'Set a new password', $url));
+        }
+
+        return response()->noContent();
+    }
+
+    public function resetPassword(Request $request)
+    {
+        $link = $this->accounts->findLink($request->input('token'), 'admin_reset');
+        $password = $this->accounts->password($request->input('password'));
+        $this->auth->changePassword(Admin::findOrFail($link->owner_id), $password);
+        $this->accounts->dropLinks($link->owner_id, 'admin_reset');
+
+        return response()->noContent();
+    }
+
+    private function summary(Admin $admin): array
+    {
+        return ['id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email];
     }
 }

@@ -4,10 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Notifications\EmailCodeNotification;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Notifications\LinkNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
@@ -68,16 +68,16 @@ class AuthTest extends TestCase
         $this->assertSame(2, $user->devices()->count());
     }
 
-    public function test_wrong_password_and_the_five_a_minute_limit(): void
+    public function test_the_fifth_wrong_password_locks_the_account(): void
     {
         $user = User::factory()->create();
         $bad = ['email' => $user->email, 'password' => 'wrong', 'device' => $this->phone];
 
-        foreach (range(1, 5) as $try) {
+        foreach (range(1, 4) as $try) {
             $this->postJson('/api/v1/auth/login', $bad)->assertStatus(401)->assertJsonPath('code', 'invalid_credentials');
         }
 
-        $this->postJson('/api/v1/auth/login', $bad)->assertStatus(429)->assertJsonPath('code', 'too_many_requests');
+        $this->postJson('/api/v1/auth/login', $bad)->assertStatus(423)->assertJsonPath('code', 'locked');
     }
 
     public function test_logout_ends_only_this_token_and_suspended_users_are_blocked(): void
@@ -103,9 +103,9 @@ class AuthTest extends TestCase
         $web = ['Referer' => 'http://localhost:5173'];
 
         $this->withHeaders($web)->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'secret123'])
-            ->assertOk()->assertJsonPath('token', null);
+            ->assertOk()->assertJsonPath('email', $user->email);
         $this->withHeaders($web)->getJson('/api/v1/auth/me')->assertOk();
-        $this->withHeaders($web)->getJson('/api/v1/admin/auth/me')->assertStatus(403);
+        $this->withHeaders($web)->getJson('/api/v1/admin/auth/me')->assertStatus(401)->assertJsonPath('code', 'signed_out');
     }
 
     public function test_password_reset_changes_password_and_signs_out_every_device(): void
@@ -113,16 +113,16 @@ class AuthTest extends TestCase
         $user = User::factory()->create();
         $user->createToken('one');
 
-        $this->postJson('/api/v1/auth/forgot-password', ['email' => $user->email])->assertOk();
-        Notification::assertSentTo($user, ResetPassword::class);
-        $this->postJson('/api/v1/auth/forgot-password', ['email' => 'nobody@example.com'])->assertOk();
+        $this->postJson('/api/v1/auth/forgot-password', ['email' => $user->email])->assertNoContent();
+        $this->postJson('/api/v1/auth/forgot-password', ['email' => 'nobody@example.com'])->assertNoContent();
 
-        $this->postJson('/api/v1/auth/reset-password', [
-            'token' => Password::createToken($user), 'email' => $user->email,
-            'password' => 'newsecret123', 'password_confirmation' => 'newsecret123',
-        ])->assertOk();
+        $url = Notification::sent($user, LinkNotification::class)->sole()->url;
+        $reset = ['token' => Str::after($url, 'token='), 'password' => 'newsecret123'];
+        $this->postJson('/api/v1/auth/reset-password', $reset)->assertNoContent();
 
         $this->assertSame(0, $user->tokens()->count());
+        // The link works once.
+        $this->postJson('/api/v1/auth/reset-password', $reset)->assertStatus(410)->assertJsonPath('code', 'expired');
     }
 
     private function sentCode(User $user): string

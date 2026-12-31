@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -17,14 +16,13 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // Sign-in calls: 5 a minute for each email and address. Other calls: 60 a minute for each user.
-        RateLimiter::for('login', fn (Request $request) => Limit::perMinute(5)
+        // Sign-in calls: 10 a minute for each email and address. A password locks after 5 wrong tries.
+        // Other calls: 240 a minute for each user, because the panel asks for alerts every 30 seconds.
+        RateLimiter::for('login', fn (Request $request) => Limit::perMinute(10)
             ->by($request->path().'|'.strtolower((string) $request->input('email')).'|'.$request->ip()));
 
-        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(60)
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(240)
             ->by($request->user()?->getAuthIdentifier() ?: $request->ip()));
 
-        ResetPassword::createUrlUsing(fn ($user, string $token) => config('lifesync.web_url')
-            .'/reset-password?token='.$token.'&email='.urlencode($user->getEmailForPasswordReset()));
     }
 }
