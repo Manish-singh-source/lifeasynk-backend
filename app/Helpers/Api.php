@@ -78,6 +78,45 @@ class Api
         return $search === '' || str_contains(mb_strtolower(implode(' ', $values)), $search);
     }
 
+    /** A required line of text. */
+    public static function text(array $body, string $field, string $label, int $max): string
+    {
+        $value = self::optional($body, $field, $label, $max);
+        if ($value === '') {
+            throw self::invalid("{$label} is required.", $field);
+        }
+
+        return $value;
+    }
+
+    public static function optional(array $body, string $field, string $label, int $max): string
+    {
+        $value = is_string($body[$field] ?? null) ? trim($body[$field]) : '';
+        if (mb_strlen($value) > $max) {
+            throw self::invalid("{$label} can have {$max} characters at most.", $field);
+        }
+
+        return $value;
+    }
+
+    public static function whole(mixed $value, string $label, string $field, int $min, int $max): int
+    {
+        if (! is_int($value) || $value < $min || $value > $max) {
+            throw self::invalid("{$label} must be a whole number from {$min} to {$max}.", $field);
+        }
+
+        return $value;
+    }
+
+    public static function oneOf(mixed $value, array $options, string $label, string $field): string
+    {
+        if (! in_array($value, $options, true)) {
+            throw self::invalid("Choose a valid {$label}.", $field);
+        }
+
+        return $value;
+    }
+
     /** A real calendar day such as "2026-12-30". */
     public static function date(mixed $value, string $field): string
     {

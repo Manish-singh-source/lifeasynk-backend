@@ -954,42 +954,6 @@
                 }
             }
         },
-        "/admin/auth/verify": {
-            "post": {
-                "tags": [
-                    "Admin: auth"
-                ],
-                "summary": "Verify",
-                "operationId": "b2f02f032e79c5753780630f67586f4e",
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {},
-                            "example": {
-                                "challengeId": "id-from-login",
-                                "code": "123456"
-                            }
-                        }
-                    },
-                    "required": true
-                },
-                "responses": {
-                    "200": {
-                        "description": "Success. Actions that return nothing answer 204."
-                    },
-                    "422": {
-                        "description": "Invalid input",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/admin/coupons": {
             "get": {
                 "tags": [

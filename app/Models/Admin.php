@@ -11,11 +11,11 @@ class Admin extends Authenticatable
 {
     use HasApiTokens, HasUuids, Notifiable;
 
-    public const ROLES = ['super', 'support', 'finance'];
+    public const ROLE = 'super';
 
-    protected $fillable = ['name', 'email', 'password', 'role', 'two_factor_secret'];
+    protected $fillable = ['name', 'email', 'password', 'role'];
 
-    protected $hidden = ['password', 'remember_token', 'two_factor_secret'];
+    protected $hidden = ['password', 'remember_token'];
 
     protected $attributes = ['status' => 'active', 'failed_attempts' => 0, 'session_version' => 1];
 
@@ -23,10 +23,15 @@ class Admin extends Authenticatable
     {
         return [
             'password' => 'hashed',
-            'two_factor_secret' => 'encrypted',
             'locked_until' => 'datetime',
             'session_version' => 'integer',
         ];
+    }
+
+    /** An older account with another role, or a disabled one, cannot use the panel. */
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === self::ROLE && $this->status === 'active';
     }
 
     public function auditLogs()

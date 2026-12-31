@@ -17,6 +17,8 @@ class BillService
 
     private const STEP = ['once' => 0, 'monthly' => 1, 'quarterly' => 3, 'yearly' => 12];
 
+    public function __construct(private MoneyCategoryService $categories) {}
+
     public function today(User $user): string
     {
         return CarbonImmutable::now($user->timezone)->format('Y-m-d');
@@ -44,12 +46,12 @@ class BillService
     {
         return [
             'id' => $b->id, 'name' => $b->name, 'amountPaise' => $b->amount_paise, 'dueOn' => $b->due_on, 'repeat' => $b->repeat,
-            'autoPay' => $b->auto_pay, 'note' => $b->note, 'status' => $b->paid_on ? 'paid' : $this->dueStatus($b->due_on, $today),
+            'autoPay' => $b->auto_pay, 'note' => $b->note, 'categoryId' => $b->category_id, 'status' => $b->paid_on ? 'paid' : $this->dueStatus($b->due_on, $today),
             'paidOn' => $b->paid_on, 'paidPaise' => $b->paid_paise, 'createdAt' => Api::iso($b->created_at),
         ];
     }
 
-    public function input(array $body): array
+    public function input(array $body, ?string $category = null): array
     {
         $name = is_string($body['name'] ?? null) ? trim($body['name']) : '';
         if ($name === '' || mb_strlen($name) > 80) {
@@ -64,6 +66,7 @@ class BillService
         return [
             'name' => $name, 'amount_paise' => $amount, 'due_on' => $dueOn, 'repeat' => $body['repeat'],
             'auto_pay' => ($body['autoPay'] ?? false) === true, 'note' => mb_substr((string) ($body['note'] ?? ''), 0, 120),
+            'category_id' => $this->categories->optional($body['categoryId'] ?? null, $category),
         ];
     }
 

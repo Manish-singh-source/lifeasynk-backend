@@ -5,32 +5,24 @@ namespace Tests\Feature;
 use App\Models\Admin;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 class AdminAuthTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function admin(): array
+    private function admin(): Admin
     {
-        $secret = (new Google2FA)->generateSecretKey();
-        $admin = Admin::create([
-            'name' => 'Staff', 'email' => 'staff@example.com', 'password' => 'secretpass123',
-            'role' => 'super', 'two_factor_secret' => $secret,
-        ]);
-
-        return [$admin, (new Google2FA)->getCurrentOtp($secret)];
+        return Admin::create(['name' => 'Staff', 'email' => 'staff@example.com', 'password' => 'secretpass123', 'role' => 'super']);
     }
 
-    public function test_staff_sign_in_needs_the_code_and_a_code_works_once(): void
+    public function test_the_super_admin_signs_in_with_email_and_password(): void
     {
-        [, $code] = $this->admin();
-        $login = ['email' => 'staff@example.com', 'password' => 'secretpass123', 'code' => $code];
+        $this->admin();
+        $login = ['email' => 'staff@example.com', 'password' => 'secretpass123'];
 
-        $token = $this->postJson('/api/v1/admin/auth/login', $login)->assertOk()->json('token');
+        $token = $this->postJson('/api/v1/admin/auth/login', $login)->assertOk()->assertJsonPath('email', 'staff@example.com')->json('token');
         $this->withToken($token)->getJson('/api/v1/admin/auth/me')->assertOk()->assertJsonPath('email', 'staff@example.com');
-        $this->postJson('/api/v1/admin/auth/login', $login)->assertStatus(401);
 
         // A staff token does not work on the customer side.
         $this->app['auth']->forgetGuards();
@@ -46,8 +38,8 @@ class AdminAuthTest extends TestCase
 
     public function test_account_locks_after_five_failed_tries(): void
     {
-        [$admin, $code] = $this->admin();
-        $bad = ['email' => $admin->email, 'password' => 'wrong', 'code' => $code];
+        $admin = $this->admin();
+        $bad = ['email' => $admin->email, 'password' => 'wrong'];
 
         foreach (range(1, 4) as $try) {
             $this->postJson('/api/v1/admin/auth/login', $bad)->assertStatus(401);

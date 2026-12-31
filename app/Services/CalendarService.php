@@ -25,6 +25,10 @@ class CalendarService
         private MeetingService $meetings,
         private ReminderService $reminders,
         private TaskService $tasks,
+        private SubscriptionService $subscriptions,
+        private InsuranceService $insurance,
+        private SavingService $savings,
+        private ImportantDateService $importantDates,
     ) {}
 
     private function doses(User $user, CarbonImmutable $from, CarbonImmutable $to): array
@@ -53,6 +57,10 @@ class CalendarService
             ...($has(29) ? $this->meetings->onCalendar($user, $start, $days) : []),
             ...($has(21) ? $this->reminders->onCalendar($user, $start, $days) : []),
             ...($has(15) ? $this->tasks->onCalendar($user, $from, $to) : []),
+            ...($has(14) ? $this->subscriptions->onCalendar($user, $from, $to) : []),
+            ...($has(32) ? $this->insurance->onCalendar($user, $from, $to) : []),
+            ...($has(35) ? $this->savings->onCalendar($user, $from, $to) : []),
+            ...($has(19) ? $this->importantDates->onCalendar($user, $from, $to) : []),
         ];
         // Items for the whole day come before those with a time.
         usort($items, fn (array $a, array $b) => [$a['date'], (string) $a['at'], mb_strtolower($a['title'])] <=> [$b['date'], (string) $b['at'], mb_strtolower($b['title'])]);
@@ -64,6 +72,17 @@ class CalendarService
     private function dayOf(array $item): string
     {
         return $item['originalDate'] ?? $item['date'];
+    }
+
+    /** Reminders about days ahead: each with the item and the day it came up. */
+    private function early(User $user, \Closure $has): array
+    {
+        return [
+            ...($has(14) ? $this->subscriptions->notices($user) : []),
+            ...($has(19) ? $this->importantDates->notices($user) : []),
+            ...($has(32) ? $this->insurance->notices($user) : []),
+            ...($has(35) ? $this->savings->notices($user) : []),
+        ];
     }
 
     /** What needs an answer, what comes next and what is finished. */
@@ -88,12 +107,14 @@ class CalendarService
             ...($has(12) ? $this->bills->onCalendar($user, '2000-01-01', '2099-12-31', false) : []),
             ...($has(13) ? $this->loans->onCalendar($user, '2000-01-01', '2099-12-31') : []),
         ], fn (array $i) => $i['date'] <= $lastBill || $i['status'] === 'done');
-        $items = collect([...$timed, ...$money]);
+        $early = collect($this->early($user, $has));
+        $items = collect([...$timed, ...$money, ...$early->pluck('item')]);
 
         $key = fn (array $i) => [$this->dayOf($i), (string) $i['at'], mb_strtolower($i['title'])];
         $since = $start->format('Y-m-d');
 
         return [
+            'early' => $early,
             'upcoming' => $items->whereIn('status', ['planned', 'due'])->sort(fn (array $a, array $b) => $key($a) <=> $key($b))->values(),
             'missed' => $items->where('status', 'late')->sort(fn (array $a, array $b) => $key($b) <=> $key($a))->values(),
             'done' => $items->filter(fn (array $i) => in_array($i['status'], ['done', 'skipped'], true) && $i['doneOn'] !== null && $i['doneOn'] >= $since)
@@ -115,7 +136,9 @@ class CalendarService
                 ...$due->whereIn('kind', ['medicine', 'reminder'])->values()->all(),
             ],
             // A meeting going on now needs no answer.
-            'unseen' => $due->concat($notices['missed'])->filter(fn (array $i) => $i['kind'] !== 'meeting' && $cameUp($i) > $seenAt)->count(),
+            // Early reminders count from the day they came up, the rest from their own time.
+            'unseen' => $due->concat($notices['missed'])->filter(fn (array $i) => ! in_array($i['kind'], ['meeting', 'subscription', 'date', 'insurance', 'saving'], true) && $cameUp($i) > $seenAt)->count()
+                + $notices['early']->filter(fn (array $n) => $n['item']['status'] !== 'done' && Api::iso(CarbonImmutable::parse($n['from'], $user->timezone)) > $seenAt)->count(),
         ];
     }
 }

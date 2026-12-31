@@ -13,7 +13,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('email')->unique();
             $table->string('password');
-            $table->string('role', 20); // super, support, finance
+            $table->string('role', 20); // always "super"
             $table->string('status', 20)->default('active'); // active, disabled
             $table->text('two_factor_secret'); // encrypted
             $table->unsignedBigInteger('two_factor_last_step')->nullable();

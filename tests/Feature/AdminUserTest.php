@@ -15,11 +15,11 @@ class AdminUserTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function staffToken(string $role): string
+    private function adminToken(string $role = Admin::ROLE): string
     {
         return Admin::create([
             'name' => $role, 'email' => "{$role}@example.com", 'password' => 'secretpass123',
-            'role' => $role, 'two_factor_secret' => 'JBSWY3DPEHPK3PXP',
+            'role' => $role,
         ])->createToken('admin')->plainTextToken;
     }
 
@@ -27,7 +27,7 @@ class AdminUserTest extends TestCase
     {
         User::factory()->create(['email' => 'asha@example.com', 'phone' => '+91 90000 12345']);
         User::factory()->create(['email' => 'ravi@example.com']);
-        $token = $this->staffToken('support');
+        $token = $this->adminToken();
 
         $this->withToken($token)->getJson('/api/v1/admin/users?q=asha')
             ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.plan.planId', 'free')->assertJsonPath('counts.all', 1);
@@ -39,7 +39,7 @@ class AdminUserTest extends TestCase
     public function test_suspend_blocks_the_user_restore_lets_them_back_and_both_are_logged(): void
     {
         $user = User::factory()->create(['password' => 'secret123']);
-        $token = $this->staffToken('super');
+        $token = $this->adminToken();
         $url = "/api/v1/admin/users/{$user->id}/status";
         $login = ['email' => $user->email, 'password' => 'secret123', 'device' => [
             'id' => '6f1c2a34-9b7e-4d51-8a0e-2f4d5c6b7a89', 'name' => 'Pixel', 'platform' => 'android',
@@ -65,7 +65,7 @@ class AdminUserTest extends TestCase
         Notification::fake();
         $user = User::factory()->create();
 
-        $this->withToken($this->staffToken('support'))->postJson("/api/v1/admin/users/{$user->id}/emails", ['type' => 'reset'])->assertNoContent();
+        $this->withToken($this->adminToken())->postJson("/api/v1/admin/users/{$user->id}/emails", ['type' => 'reset'])->assertNoContent();
 
         Notification::assertSentTo($user, LinkNotification::class);
         $this->assertDatabaseHas('audit_logs', ['action' => 'Password reset link sent', 'target' => $user->email]);
@@ -75,7 +75,7 @@ class AdminUserTest extends TestCase
     {
         $user = User::factory()->create(['email' => 'asha@example.com']);
         $user->tasks()->create(['title' => 'Private']);
-        $token = $this->staffToken('super');
+        $token = $this->adminToken();
         $url = "/api/v1/admin/users/{$user->id}";
 
         $this->withToken($token)->deleteJson($url, ['reason' => 'They asked'])->assertStatus(409)->assertJsonPath('code', 'no_request');
@@ -89,13 +89,12 @@ class AdminUserTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => 'asha@example.com']);
     }
 
-    public function test_roles_and_customers_are_kept_out(): void
+    public function test_only_the_super_admin_gets_into_the_panel(): void
     {
-        $finance = $this->staffToken('finance');
-        $this->withToken($finance)->getJson('/api/v1/admin/users')->assertStatus(403);
-
-        $this->app['auth']->forgetGuards();
-        $this->withToken($this->staffToken('support'))->getJson('/api/v1/admin/audit-logs')->assertStatus(403);
+        $old = $this->adminToken('support');
+        $this->withToken($old)->getJson('/api/v1/admin/users')->assertStatus(403);
+        $this->postJson('/api/v1/admin/auth/login', ['email' => 'support@example.com', 'password' => 'secretpass123'])
+            ->assertStatus(401)->assertJsonPath('code', 'wrong_login');
 
         $this->app['auth']->forgetGuards();
         $customer = User::factory()->create()->createToken('one')->plainTextToken;
@@ -106,7 +105,7 @@ class AdminUserTest extends TestCase
     {
         User::factory()->create();
 
-        $this->withToken($this->staffToken('support'))
+        $this->withToken($this->adminToken())
             ->postJson('/api/v1/admin/announcements', ['title' => 'Hello', 'message' => 'World', 'planId' => null])
             ->assertOk()->assertJsonPath('recipients', 1);
         $this->assertDatabaseCount('announcements', 1);

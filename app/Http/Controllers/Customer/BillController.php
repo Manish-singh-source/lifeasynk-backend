@@ -51,7 +51,7 @@ class BillController extends CustomerController
     public function update(Request $request, string $id): array
     {
         $bill = $this->unpaidBill($request, $id);
-        $input = $this->bills->input($request->all());
+        $input = $this->bills->input($request->all(), $bill->category_id);
         if ($input['due_on'] !== $bill->due_on) {
             $input['due_day'] = (int) substr($input['due_on'], 8);
         }

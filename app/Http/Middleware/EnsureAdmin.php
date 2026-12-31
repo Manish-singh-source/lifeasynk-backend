@@ -8,10 +8,10 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
-/** Use as "admin" for any staff member, or "admin:super,finance" for some roles. */
+/** Only the super admin runs the panel. Customers are the only other kind of account. */
 class EnsureAdmin
 {
-    public function handle(Request $request, Closure $next, string ...$roles)
+    public function handle(Request $request, Closure $next)
     {
         $admin = $request->user();
 
@@ -20,7 +20,7 @@ class EnsureAdmin
             throw new ApiException('signed_out', 'Sign in to continue.', 401);
         }
 
-        if (! $admin instanceof Admin || $admin->status !== 'active' || ($roles && ! in_array($admin->role, $roles, true))) {
+        if (! $admin instanceof Admin || ! $admin->isSuperAdmin()) {
             throw new ApiException('forbidden', __('auth_api.forbidden'), 403);
         }
 

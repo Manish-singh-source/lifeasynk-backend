@@ -106,6 +106,71 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(SupportRequest::class);
     }
 
+    public function moneyEntries()
+    {
+        return $this->hasMany(MoneyEntry::class);
+    }
+
+    public function budgets()
+    {
+        return $this->hasMany(Budget::class);
+    }
+
+    public function subscriptions()
+    {
+        return $this->hasMany(Subscription::class);
+    }
+
+    public function renewals()
+    {
+        return $this->hasMany(Renewal::class);
+    }
+
+    public function policies()
+    {
+        return $this->hasMany(Policy::class);
+    }
+
+    public function premiumPayments()
+    {
+        return $this->hasMany(PremiumPayment::class);
+    }
+
+    public function savings()
+    {
+        return $this->hasMany(Saving::class);
+    }
+
+    public function notes()
+    {
+        return $this->hasMany(Note::class);
+    }
+
+    public function importantDates()
+    {
+        return $this->hasMany(ImportantDate::class);
+    }
+
+    public function learningItems()
+    {
+        return $this->hasMany(LearningItem::class);
+    }
+
+    public function learningNotes()
+    {
+        return $this->hasMany(LearningNote::class);
+    }
+
+    public function goals()
+    {
+        return $this->hasMany(Goal::class);
+    }
+
+    public function habits()
+    {
+        return $this->hasMany(Habit::class);
+    }
+
     public function isSuspended(): bool
     {
         return $this->status === 'suspended';

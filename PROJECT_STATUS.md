@@ -84,7 +84,6 @@ The parameters and the data to return are in [API details](#api-details).
 | No. | Method | Path | Purpose |
 | --- | --- | --- | --- |
 | 1 | POST | `/admin/auth/login` | Check email and password |
-| 2 | POST | `/admin/auth/verify` | Check the code and sign in |
 | 3 | GET | `/admin/auth/me` | Who is signed in |
 | 4 | POST | `/admin/auth/logout` | Sign out |
 | 5 | GET | `/admin/overview` | Dashboard figures |
@@ -250,18 +249,8 @@ The counts follow `q` and `plan`, but not `status`.
 | `email` | text | Yes | The admin's email |
 | `password` | text | Yes | |
 
-Returns `{ "challengeId": "..." }`, used in the code step.
+Returns Admin, and the login starts. A client without a browser session also gets a `token`.
 Errors: 401 `wrong_login`, 423 `locked` (15 minutes after 5 wrong tries).
-
-#### Admin 2. POST `/admin/auth/verify`
-
-| Parameter | Type | Required | Rule |
-| --- | --- | --- | --- |
-| `challengeId` | text | Yes | From Admin 1 |
-| `code` | text | Yes | The code from the authenticator app |
-
-Returns Admin, and the login starts.
-Errors: 401 `wrong_code`, 410 `expired`, 423 `locked`.
 
 #### Admin 4. POST `/admin/auth/logout`
 
@@ -777,7 +766,7 @@ No API sends a time zone yet, so the backend needs one. Either save a time zone 
 1. **Laravel 13 API** on PHP 8.3 or later, with the 64 APIs above.
 2. **MySQL database.** It must store admins, customers, consents, plans and limits, customer plans, payments, refunds,
    coupons, support requests, announcements, master lists, app settings, audit logs, tasks, medicines and medicine logs.
-3. **Login security:** Laravel Sanctum cookies, hashed passwords, a real authenticator code for the admin, and login limits.
+3. **Login security:** Laravel Sanctum cookies, hashed passwords, and login limits (the admin signs in with email and password only).
 4. **Payment provider account.** The PRD proposes Razorpay Subscriptions. It needs a registered business.
 5. **Email service** for verification, password reset, invoices and payment notices.
 6. **Scheduled jobs** for trial endings, renewals, failed payments and backups.

@@ -78,9 +78,6 @@ final class ApiDocumentationController extends Controller
     #[OA\Post(path: '/admin/auth/reset-password', tags: ['Admin: auth'], summary: 'Reset password', requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(example: ['token' => 'token-from-email', 'password' => 'example-pass-1'])), responses: [new OA\Response(response: 200, description: 'Success. Actions that return nothing answer 204.'), new OA\Response(response: 422, description: 'Invalid input', content: new OA\JsonContent(ref: '#/components/schemas/Error'))])]
     public function postAdminAuthResetPassword(): void {}
 
-    #[OA\Post(path: '/admin/auth/verify', tags: ['Admin: auth'], summary: 'Verify', requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(example: ['challengeId' => 'id-from-login', 'code' => '123456'])), responses: [new OA\Response(response: 200, description: 'Success. Actions that return nothing answer 204.'), new OA\Response(response: 422, description: 'Invalid input', content: new OA\JsonContent(ref: '#/components/schemas/Error'))])]
-    public function postAdminAuthVerify(): void {}
-
     #[OA\Get(path: '/admin/coupons', tags: ['Admin: coupons'], summary: 'Coupons', security: [['bearer' => []]], responses: [new OA\Response(response: 200, description: 'Success. Actions that return nothing answer 204.'), new OA\Response(response: 401, description: 'Not signed in', content: new OA\JsonContent(ref: '#/components/schemas/Error'))])]
     public function getAdminCoupons(): void {}
 

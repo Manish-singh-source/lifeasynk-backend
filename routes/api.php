@@ -12,11 +12,20 @@ use App\Http\Controllers\Customer\AccountController;
 use App\Http\Controllers\Customer\BillController;
 use App\Http\Controllers\Customer\BillingController;
 use App\Http\Controllers\Customer\CalendarController;
+use App\Http\Controllers\Customer\GoalController;
+use App\Http\Controllers\Customer\HabitController;
+use App\Http\Controllers\Customer\ImportantDateController;
+use App\Http\Controllers\Customer\InsuranceController;
+use App\Http\Controllers\Customer\LearningController;
 use App\Http\Controllers\Customer\LoanController;
 use App\Http\Controllers\Customer\MedicineController;
 use App\Http\Controllers\Customer\MeetingController;
 use App\Http\Controllers\Customer\MessageController;
+use App\Http\Controllers\Customer\MoneyController;
+use App\Http\Controllers\Customer\NoteController;
 use App\Http\Controllers\Customer\ReminderController;
+use App\Http\Controllers\Customer\SavingController;
+use App\Http\Controllers\Customer\SubscriptionController;
 use App\Http\Controllers\Customer\TaskController;
 use Illuminate\Support\Facades\Route;
 
@@ -141,6 +150,87 @@ Route::middleware(['auth:user', 'customer', 'throttle:api'])->group(function () 
         Route::delete('/{id}', 'destroy');
     });
 
+    Route::controller(MoneyController::class)->prefix('money')->middleware('module:30')->group(function () {
+        Route::get('/summary', 'summary');
+        Route::get('/categories', 'categories');
+        Route::get('/entries', 'index');
+        Route::post('/entries', 'store');
+        Route::put('/entries/{id}', 'update');
+        Route::delete('/entries/{id}', 'destroy');
+        Route::put('/budgets', 'budgets');
+    });
+
+    Route::controller(SubscriptionController::class)->prefix('subscriptions')->middleware('module:14')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('/summary', 'summary');
+        Route::get('/renewals', 'renewals');
+        Route::delete('/renewals/{id}', 'destroyRenewal');
+        Route::put('/{id}', 'update');
+        Route::delete('/{id}', 'destroy');
+        Route::post('/{id}/cancel', 'cancel');
+        Route::post('/{id}/resume', 'resume');
+    });
+
+    Route::controller(InsuranceController::class)->prefix('insurance')->middleware('module:32')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('/payments', 'payments');
+        Route::delete('/payments/{id}', 'destroyPayment');
+        Route::put('/{id}', 'update');
+        Route::delete('/{id}', 'destroy');
+        Route::post('/{id}/pay', 'pay');
+    });
+
+    Route::controller(SavingController::class)->prefix('savings')->middleware('module:35')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::put('/{id}', 'update');
+        Route::put('/{id}/value', 'value');
+        Route::delete('/{id}', 'destroy');
+    });
+
+    Route::controller(NoteController::class)->prefix('notes')->middleware('module:23')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('/{id}', 'show');
+        Route::put('/{id}', 'update');
+        Route::delete('/{id}', 'destroy');
+    });
+
+    Route::controller(ImportantDateController::class)->prefix('important-dates')->middleware('module:19')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::put('/{id}', 'update');
+        Route::delete('/{id}', 'destroy');
+    });
+
+    Route::controller(LearningController::class)->prefix('learning')->middleware('module:9')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/items', 'store');
+        Route::put('/items/{id}', 'update');
+        Route::put('/items/{id}/done', 'done');
+        Route::delete('/items/{id}', 'destroy');
+        Route::put('/notes/{date}', 'note');
+    });
+
+    Route::middleware('module:16')->group(function () {
+        Route::controller(GoalController::class)->prefix('goals')->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'store');
+            Route::put('/{id}', 'update');
+            Route::put('/{id}/progress', 'progress');
+            Route::delete('/{id}', 'destroy');
+        });
+        Route::controller(HabitController::class)->prefix('habits')->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'store');
+            Route::put('/{id}', 'update');
+            Route::post('/{id}/logs', 'log');
+            Route::delete('/{id}', 'destroy');
+        });
+    });
+
     Route::controller(CalendarController::class)->group(function () {
         Route::get('/calendar', 'index')->middleware('module:17');
         Route::middleware('module:26')->prefix('notifications')->group(function () {
@@ -155,7 +245,6 @@ Route::middleware(['auth:user', 'customer', 'throttle:api'])->group(function () 
 Route::prefix('admin')->name('admin.')->group(function () {
     Route::controller(AdminAuthController::class)->prefix('auth')->name('auth.')->group(function () {
         Route::post('/login', 'login')->middleware('throttle:login')->name('login');
-        Route::post('/verify', 'verify')->middleware('throttle:login')->name('verify');
         Route::post('/forgot-password', 'forgotPassword')->middleware('throttle:login')->name('forgot-password');
         Route::post('/reset-password', 'resetPassword')->middleware('throttle:login')->name('reset-password');
 
@@ -166,15 +255,15 @@ Route::prefix('admin')->name('admin.')->group(function () {
     });
 
     Route::middleware(['auth:admin_web,admin', 'admin', 'throttle:api'])->group(function () {
-        Route::controller(AdminCustomerController::class)->prefix('users')->middleware('admin:super,support')->group(function () {
+        Route::controller(AdminCustomerController::class)->prefix('users')->group(function () {
             Route::get('/', 'index')->name('users.index');
             Route::get('/{id}', 'show')->name('users.show');
             Route::put('/{id}/status', 'status')->name('users.status');
             Route::post('/{id}/emails', 'email')->name('users.emails');
-            Route::delete('/{id}', 'destroy')->middleware('admin:super')->name('users.destroy');
+            Route::delete('/{id}', 'destroy')->name('users.destroy');
         });
 
-        Route::controller(SupportController::class)->prefix('support-requests')->middleware('admin:super,support')->group(function () {
+        Route::controller(SupportController::class)->prefix('support-requests')->group(function () {
             Route::get('/', 'index');
             Route::get('/{id}', 'show');
             Route::post('/{id}/replies', 'reply');
@@ -183,12 +272,12 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::controller(PlanController::class)->group(function () {
             Route::get('/plans', 'index');
-            Route::post('/plans', 'save')->middleware('admin:super');
+            Route::post('/plans', 'save');
             Route::get('/account-plans', 'customers');
-            Route::post('/account-plans/{id}/extend-trial', 'extendTrial')->middleware('admin:super,support');
+            Route::post('/account-plans/{id}/extend-trial', 'extendTrial');
         });
 
-        Route::controller(PaymentController::class)->middleware('admin:super,finance')->group(function () {
+        Route::controller(PaymentController::class)->group(function () {
             Route::get('/payments', 'index');
             Route::get('/payments/{id}', 'show');
             Route::post('/payments/{id}/refund', 'refund');
@@ -199,21 +288,21 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::controller(ReportController::class)->group(function () {
             Route::get('/overview', 'overview')->name('overview');
-            Route::get('/reports/income', 'business')->middleware('admin:super,finance');
-            Route::get('/health', 'health')->middleware('admin:super');
-            Route::get('/audit-logs', 'auditLogs')->middleware('admin:super')->name('audit-logs.index');
+            Route::get('/reports/income', 'business');
+            Route::get('/health', 'health');
+            Route::get('/audit-logs', 'auditLogs')->name('audit-logs.index');
         });
 
         Route::controller(ContentController::class)->group(function () {
             Route::get('/announcements', 'announcements');
             Route::get('/announcements/audiences', 'audiences');
-            Route::post('/announcements', 'announce')->middleware('admin:super,support');
+            Route::post('/announcements', 'announce');
             Route::get('/master-lists', 'masterLists');
-            Route::post('/master-lists', 'addItem')->middleware('admin:super');
-            Route::put('/master-lists/{id}', 'updateItem')->middleware('admin:super');
+            Route::post('/master-lists', 'addItem');
+            Route::put('/master-lists/{id}', 'updateItem');
             Route::get('/settings', 'settings');
-            Route::put('/settings/modules/{no}', 'module')->middleware('admin:super');
-            Route::put('/settings/min-version', 'minVersion')->middleware('admin:super');
+            Route::put('/settings/modules/{no}', 'module');
+            Route::put('/settings/min-version', 'minVersion');
         });
     });
 });
